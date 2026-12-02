@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Prayer Wheel AR</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.150.1/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<section id="intro" class="panel">
+  <h1>Prayer Wheel</h1>
+  <p id="introText">Stand where there is some open floor. The shrine appears on the floor in front of you and stays there while you walk around it.</p>
+  <p>Swipe across the drum to spin it. Turn it clockwise, as is traditional.</p>
+  <button id="start" class="primary">Start camera</button>
+  <a id="demoLink" class="secondary" href="?demo=1">Try without camera</a>
+  <p id="introError" class="error" hidden></p>
+</section>
+
+<div id="hud" hidden>
+  <p id="status">Starting…</p>
+  <p id="spin"></p>
+  <div class="row">
+    <button id="moveBtn" class="chip" hidden aria-pressed="false">Move shrine</button>
+    <button id="handBtn" class="chip" hidden aria-pressed="false">Use my hand</button>
+  </div>
+</div>
+
+<p id="credit" hidden>Includes the XR Engine by Niantic Spatial, Inc. © 2026 · <a href="https://github.com/8thwall/engine/blob/main/LICENSE" target="_blank" rel="noopener">License</a></p>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

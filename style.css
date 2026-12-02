@@ -1,0 +1,61 @@
+:root {
+  --bg: #120d0a;
+  --panel: rgba(24, 16, 12, 0.88);
+  --text: #f6eee4;
+  --muted: #cdbba6;
+  --accent: #c8902e;
+  --accent-text: #1b1208;
+  --error: #ffb4a6;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+#stage { position: fixed; inset: 0; overflow: hidden; }
+#stage canvas { touch-action: none; }
+
+.panel {
+  position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom));
+  max-width: 460px; margin: 0 auto; padding: 20px;
+  background: var(--panel); border-radius: 16px; backdrop-filter: blur(8px);
+  z-index: 10;
+}
+.panel h1 { margin: 0 0 8px; font-size: 24px; }
+.panel p { margin: 0 0 10px; color: var(--muted); }
+button, .secondary { font: inherit; border: 0; border-radius: 999px; cursor: pointer; }
+.primary {
+  display: block; width: 100%; margin-top: 8px; padding: 14px;
+  background: var(--accent); color: var(--accent-text); font-weight: 600;
+}
+.secondary {
+  display: block; text-align: center; margin-top: 10px; padding: 10px;
+  color: var(--muted); text-decoration: underline;
+}
+.error { color: var(--error) !important; }
+
+#hud {
+  position: fixed; left: 0; right: 0; top: max(12px, env(safe-area-inset-top));
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  pointer-events: none; z-index: 10;
+}
+#hud p {
+  margin: 0; padding: 6px 12px; border-radius: 999px;
+  background: var(--panel); color: var(--text); font-size: 14px;
+}
+#hud p:empty { display: none; }
+.chip {
+  pointer-events: auto; padding: 8px 14px; font-size: 14px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--accent);
+}
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+#hud .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+#camerafeed { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#credit {
+  position: fixed; left: 0; right: 0; bottom: max(6px, env(safe-area-inset-bottom));
+  margin: 0; text-align: center; font-size: 11px; color: rgba(255, 255, 255, 0.7);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); z-index: 10;
+}
+#credit a { color: inherit; }
