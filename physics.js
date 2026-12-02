@@ -7,12 +7,13 @@
 import * as THREE from 'three';
 
 export const DEFAULTS = {
-  drumRadius: 0.078,       // m, real drum radius (for inertia); drum enlarged to touch the top beam
-  drumMass: 1.5,           // kg
-  handFriction: 6.75,      // N·s/m, how firmly a swipe grips the drum surface
-  bearingTorque: 0.0015,   // N·m, constant bearing friction
-  bearingDrag: 0.00078,    // N·m·s, speed-dependent bearing drag
-  maxTurnsPerSecond: 2.2,
+  // Sized for the 5 ft shrine: the drum is about 44 cm across and 75 cm tall.
+  drumRadius: 0.22,        // m, real drum radius (for inertia)
+  drumMass: 10,            // kg
+  handFriction: 45,        // N·s/m, how firmly a swipe grips the drum surface
+  bearingTorque: 0.08,     // N·m, constant bearing friction
+  bearingDrag: 0.04,       // N·m·s, speed-dependent bearing drag
+  maxTurnsPerSecond: 1.2,
   deadZone: 0.08,          // screen widths per second; slower movement counts as resting
 };
 

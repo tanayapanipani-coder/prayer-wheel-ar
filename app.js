@@ -12,10 +12,11 @@ import { WheelPhysics } from './physics.js';
 const MODEL_URL = 'assets/prayer_wheel_shrine.glb';
 const MARKER_URL = 'assets/marker.mind';
 const XR_ENGINE_URL = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js';
-// World mode: shrine size (1 = real size, 56 cm tall), camera height and first placement distance (m).
-const SHRINE_SCALE = 1.0;
+// World mode: shrine size (1 = model size, 56 cm tall; 2.8 = about 155 cm / 5 ft 1 in), camera height
+// and first placement distance (m, far enough to see the whole shrine).
+const SHRINE_SCALE = 2.8;
 const CAMERA_HEIGHT = 1.35;
-const FIRST_PLACE_DISTANCE = 1.4;
+const FIRST_PLACE_DISTANCE = 2.6;
 // Image mode: shrine height measured in marker widths (1 = as tall as the printed image is wide).
 const SHRINE_HEIGHT_IN_MARKER_WIDTHS = 1.2;
 const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
