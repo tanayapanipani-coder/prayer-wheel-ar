@@ -96,52 +96,86 @@ function wirePointer(onTap) {
   stage.addEventListener('pointercancel', end);
 }
 
-// ---- input: hand in the camera (optional, MediaPipe) -------------------------------------
-async function toggleHand(btn) {
-  if (handTracker) {
-    handTracker.stop(); handTracker = null;
-    btn.setAttribute('aria-pressed', 'false'); btn.textContent = 'Use my hand';
-    return;
-  }
+// ---- input: hand in the camera (MediaPipe Hand Landmarker, on by default) -------------------
+// frameSource() returns { image, width, height, flipKnown } or null:
+//   image  : ImageData or a <video>; width/height: its pixel size.
+//   The image shows the same view as the screen, possibly wider or taller (cropped to fill it).
+//   flipKnown: false when the row order is unknown (raw camera pixels); then both orientations
+//   are tried until a hand is found, and the one that works is kept.
+const HAND_RATE_MS = 50;                       // at most ~20 detections per second
+const PALM = [0, 4, 8, 12, 16, 20];            // wrist and fingertips: palm centre drives the speed
+
+function flipRows(img) {
+  const { width: w, height: h, data } = img, out = new Uint8ClampedArray(data.length), row = w * 4;
+  for (let y = 0; y < h; y++) out.set(data.subarray(y * row, (y + 1) * row), (h - 1 - y) * row);
+  return new ImageData(out, w, h);
+}
+
+// Image-normalized point -> stage-normalized point, for an image scaled to cover the stage.
+function coverMap(iw, ih) {
+  const r = stage.getBoundingClientRect(), s = Math.max(r.width / iw, r.height / ih);
+  const ox = (iw * s - r.width) / 2, oy = (ih * s - r.height) / 2;
+  return (x, y) => ({ x: (x * iw * s - ox) / r.width, y: (y * ih * s - oy) / r.height });
+}
+
+let handLoading = null;
+async function startHand(btn) {
+  if (handTracker || handLoading) return;
   btn.disabled = true; btn.textContent = 'Loading hand tracking…';
-  try {
+  handLoading = (async () => {
     const { FilesetResolver, HandLandmarker } = await import(HAND_LIB_URL);
     const fileset = await FilesetResolver.forVisionTasks(HAND_WASM_URL);
     const landmarker = await HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'GPU' },
       runningMode: 'VIDEO', numHands: 1,
+      minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
     });
     const contact = physics.contact('hand');
-    let running = true;
+    let running = true, last = 0, flip = null, tryFlip = false, misses = 0;
     const loop = () => {
       if (!running) return;
-      const src = frameSource && frameSource();
-      if (src) {
-        const res = landmarker.detectForVideo(src.image, performance.now());
-        const lm = res.landmarks && res.landmarks[0];
-        if (lm) {
-          const pts = lm.map((p) => src.toStage(p.x, p.y));
-          const palm = [0, 5, 9, 13, 17].map((i) => pts[i]);
-          const cx = palm.reduce((s, p) => s + p.x, 0) / palm.length;
-          const cy = palm.reduce((s, p) => s + p.y, 0) / palm.length;
-          const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-          contact.set({ x: cx, y: cy }, { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
-        } else {
-          contact.clear();
-        }
-      }
       requestAnimationFrame(loop);
+      const now = performance.now();
+      if (now - last < HAND_RATE_MS) return;
+      const src = frameSource && frameSource();
+      if (!src) return;
+      last = now;
+      const useFlip = src.flipKnown ? false : (flip ?? tryFlip);
+      const img = useFlip ? flipRows(src.image) : src.image;
+      const res = landmarker.detectForVideo(img, now);
+      const lm = res.landmarks && res.landmarks[0];
+      if (!lm) {
+        if (!src.flipKnown && flip === null) tryFlip = !tryFlip;   // still learning the orientation
+        if (++misses > 2) contact.clear();                        // brief dropouts don't end a swipe
+        return;
+      }
+      misses = 0;
+      if (!src.flipKnown && flip === null) flip = useFlip;        // orientation learned
+      const map = coverMap(src.width, src.height);
+      const pts = lm.map((p) => map(p.x, p.y));
+      const cx = PALM.reduce((s, i) => s + pts[i].x, 0) / PALM.length;
+      const cy = PALM.reduce((s, i) => s + pts[i].y, 0) / PALM.length;
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      contact.set({ x: cx, y: cy }, { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+      window.__handSeen = (window.__handSeen || 0) + 1;            // for testing
     };
     loop();
     handTracker = { stop: () => { running = false; contact.clear(); landmarker.close(); } };
-    btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'Hand on: wave across the drum';
+  })();
+  try {
+    await handLoading;
+    btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'Hand: on';
   } catch (e) {
     console.error(e);
-    btn.textContent = 'Hand tracking unavailable';
-    setTimeout(() => { btn.textContent = 'Use my hand'; }, 3000);
+    btn.setAttribute('aria-pressed', 'false'); btn.textContent = 'Hand tracking unavailable';
   } finally {
-    btn.disabled = false;
+    handLoading = null; btn.disabled = false;
   }
+}
+
+function stopHand(btn) {
+  if (handTracker) { handTracker.stop(); handTracker = null; }
+  btn.setAttribute('aria-pressed', 'false'); btn.textContent = 'Hand: off';
 }
 
 function showSpin() {
@@ -149,10 +183,12 @@ function showSpin() {
   spinEl.textContent = tps > 0.02 ? `${physics.omega < 0 ? '↻' : '↺'} ${tps.toFixed(2)} turns/s` : '';
 }
 
+// Hand tracking starts by itself; the button turns it off and on.
 function showHandButton() {
   const btn = $('handBtn');
   btn.hidden = false;
-  btn.addEventListener('click', () => toggleHand(btn));
+  btn.addEventListener('click', () => (handTracker ? stopHand(btn) : startHand(btn)));
+  startHand(btn);
 }
 
 // ---- world mode: 8th Wall engine, shrine on the floor ------------------------------------
@@ -249,13 +285,20 @@ async function startWorld() {
     // Camera pixels for optional hand tracking (enabled with the hand button).
     onProcessCpu: ({ processGpuResult }) => {
       const px = processGpuResult && processGpuResult.camerapixelarray;
-      if (!px || !px.pixels) return;
-      latestFrame = { image: new ImageData(new Uint8ClampedArray(px.pixels.buffer.slice(0)), px.cols, px.rows), toStage: (x, y) => ({ x, y }) };
+      if (px && px.pixels) latestPixels = px;             // copied only when hand tracking reads it
     },
   };
   const clock = new THREE.Clock(false);
-  let latestFrame = null;
-  frameSource = () => { const f = latestFrame; latestFrame = null; return f; };
+  let latestPixels = null;
+  frameSource = () => {
+    const px = latestPixels; latestPixels = null;
+    if (!px) return null;
+    const w = px.cols, h = px.rows, rowBytes = px.rowBytes || w * 4;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) data.set(px.pixels.subarray(y * rowBytes, y * rowBytes + w * 4), y * w * 4);
+    // Row order of the engine's camera pixels isn't documented, so let hand tracking learn it.
+    return { image: new ImageData(data, w, h), width: w, height: h, flipKnown: false };
+  };
 
   XR8.XrController.configure({ scale: 'responsive', disableWorldTracking: false });
   XR8.addCameraPipelineModules([
@@ -313,11 +356,8 @@ async function startImage() {
   wirePointer();
   await mindar.start();
   const video = mindar.video;
-  frameSource = () => {
-    if (video.readyState < 2) return null;
-    const vr = video.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-    return { image: video, toStage: (x, y) => ({ x: (vr.left + x * vr.width - sr.left) / sr.width, y: (vr.top + y * vr.height - sr.top) / sr.height }) };
-  };
+  frameSource = () => (video.readyState < 2 ? null
+    : { image: video, width: video.videoWidth, height: video.videoHeight, flipKnown: true });
   showHandButton();
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
@@ -367,6 +407,35 @@ async function startDemo() {
     showSpin();
     renderer.render(scene, camera);
   });
+}
+
+// ---- local test only: a hand photo sliding across the screen feeds hand tracking --------------
+// ?demo=1&handtest=1 (or handtest=flipped to feed upside-down rows, like raw camera pixels can be).
+// window.__handSweep(fromX, toX, seconds) moves the hand; tools/test/hand.jpg is not published.
+async function startHandTest(mode) {
+  const photo = new Image(); photo.src = 'tools/test/hand.jpg'; await photo.decode();
+  const r = stage.getBoundingClientRect();
+  const W = 360, H = Math.round(360 * r.height / r.width);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  Object.assign(cv.style, { position: 'absolute', right: '8px', bottom: '8px', width: '120px', border: '1px solid #c8902e', zIndex: 5 });
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  let x = -1, sweep = null;                                  // hand centre in screen widths
+  window.__handSweep = (a, b, s) => new Promise((done) => { sweep = { a, b, s, t0: performance.now(), done }; });
+  const crop = { sx: 330, sy: 370, sw: 380, sh: 560 }, hh = H * 0.42, hw = hh * crop.sw / crop.sh;
+  frameSource = () => {
+    if (sweep) {
+      const k = Math.min(1, (performance.now() - sweep.t0) / (sweep.s * 1000));
+      x = sweep.a + (sweep.b - sweep.a) * k;
+      if (k >= 1) { sweep.done(); sweep = null; }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#9aa0a8'; ctx.fillRect(0, 0, W, H);
+    if (mode === 'flipped') ctx.setTransform(1, 0, 0, -1, 0, H);
+    ctx.drawImage(photo, crop.sx, crop.sy, crop.sw, crop.sh, x * W - hw / 2, H * 0.52 - hh / 2, hw, hh);
+    return { image: ctx.getImageData(0, 0, W, H), width: W, height: H, flipKnown: false };
+  };
+  showHandButton();
 }
 
 // ---- boot ----------------------------------------------------------------------------------
